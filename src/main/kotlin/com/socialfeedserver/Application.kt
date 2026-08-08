@@ -1,0 +1,55 @@
+package com.socialfeedserver
+
+import com.socialfeedserver.routes.authRoutes
+import com.socialfeedserver.routes.userRoutes
+import io.ktor.http.HttpStatusCode
+import io.ktor.serialization.kotlinx.json.json
+import io.ktor.server.application.Application
+import io.ktor.server.application.install
+import io.ktor.server.engine.embeddedServer
+import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.server.plugins.statuspages.StatusPages
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.get
+import io.ktor.server.routing.routing
+
+fun main() {
+    embeddedServer(Netty, port = 8080, host = "0.0.0.0", module = Application::module).start(wait = true)
+}
+
+fun Application.module() {
+    DatabaseFactory.init()
+    installTokenAuth()
+
+    install(ContentNegotiation) {
+        json()
+    }
+
+    install(StatusPages) {
+        exception<IllegalArgumentException> { call, cause ->
+            call.respond(HttpStatusCode.BadRequest, mapOf("error" to cause.message))
+        }
+        exception<ConflictException> { call, cause ->
+            call.respond(HttpStatusCode.Conflict, mapOf("error" to cause.message))
+        }
+        exception<UnauthorizedException> { call, _ ->
+            call.respond(HttpStatusCode.Unauthorized)
+        }
+        exception<TooManyRequestsException> { call, _ ->
+            call.respond(HttpStatusCode.TooManyRequests)
+        }
+    }
+
+    routing {
+        get("/") {
+            call.respondText("It works!")
+        }
+        get("/hello") {
+            call.respondText("Hello, world!")
+        }
+        userRoutes()
+        authRoutes()
+    }
+}
