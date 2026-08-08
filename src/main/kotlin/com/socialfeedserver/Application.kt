@@ -22,6 +22,7 @@ fun main() {
 fun Application.module() {
     DatabaseFactory.init()
     installTokenAuth()
+    installRateLimiterEviction()
 
     install(ContentNegotiation) {
         json()
