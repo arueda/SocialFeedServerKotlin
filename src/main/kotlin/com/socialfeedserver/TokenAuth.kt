@@ -11,7 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.experimental.newSuspendedTransaction
 
-data class TokenPrincipal(val tokenId: UUID)
+data class TokenPrincipal(val tokenId: UUID, val userId: UUID)
 
 const val TOKEN_AUTH = "auth-token"
 
@@ -25,7 +25,7 @@ fun Application.installTokenAuth() {
                     }
 
                 if (row != null && row[Tokens.expiresAt] > Instant.now()) {
-                    TokenPrincipal(tokenId = row[Tokens.id].value)
+                    TokenPrincipal(tokenId = row[Tokens.id].value, userId = row[Tokens.userId].value)
                 } else {
                     null
                 }

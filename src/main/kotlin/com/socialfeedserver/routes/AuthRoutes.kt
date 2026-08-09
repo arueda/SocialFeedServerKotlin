@@ -9,6 +9,7 @@ import com.socialfeedserver.TooManyRequestsException
 import com.socialfeedserver.UnauthorizedException
 import com.socialfeedserver.dtos.LoginRequest
 import com.socialfeedserver.dtos.TokenResponse
+import com.socialfeedserver.dtos.UserResponse
 import com.socialfeedserver.models.Tokens
 import com.socialfeedserver.models.Users
 import io.ktor.http.HttpStatusCode
@@ -18,6 +19,7 @@ import io.ktor.server.auth.principal
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import java.security.SecureRandom
@@ -97,6 +99,23 @@ fun Route.authRoutes() {
             }
 
             call.respond(HttpStatusCode.NoContent)
+        }
+
+        get("/me") {
+            val principal = call.principal<TokenPrincipal>() ?: throw UnauthorizedException()
+
+            val userRow =
+                newSuspendedTransaction(Dispatchers.IO) {
+                    Users.selectAll().where { Users.id eq principal.userId }.singleOrNull()
+                } ?: throw UnauthorizedException()
+
+            call.respond(
+                UserResponse(
+                    id = userRow[Users.id].value.toString(),
+                    username = userRow[Users.username],
+                    displayName = userRow[Users.displayName],
+                ),
+            )
         }
     }
 }
