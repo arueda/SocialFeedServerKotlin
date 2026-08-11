@@ -1,0 +1,173 @@
+openapi: 3.0.3
+info:
+  title: SocialFeedServer Auth API
+  version: "1.0.0"
+  description: >
+    Signup, login, logout, and identity endpoints. Implemented in parallel by two
+    backends (Swift/Vapor and Kotlin/Ktor) with the same request/response schemas
+    for successful responses. Error response *bodies* currently differ slightly
+    between the two implementations (see the ErrorResponse schema note below) —
+    this document describes the shared contract, not one specific backend's exact
+    error wire format.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local development
+
+security: []
+
+paths:
+  /users:
+    post:
+      summary: Sign up
+      description: Creates a new account. Rate-limited per IP (10/hour).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          description: Validation failed (bad username/displayName/password shape)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Username already taken
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many signups from this IP
+  /login:
+    post:
+      summary: Log in
+      description: >
+        Exchanges username/password for a bearer token. Rate-limited both per-IP
+        (10/15min) and per-username (5/15min). Returns an identical generic 401
+        whether the username doesn't exist or the password is wrong.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: Invalid credentials (username and password errors are indistinguishable)
+        '429':
+          description: Too many attempts (by IP or by username)
+  /logout:
+    post:
+      summary: Log out
+      description: Revokes the bearer token used to authenticate this request.
+      responses:
+        '204':
+          description: Token revoked
+        '401':
+          description: Missing, invalid, or already-revoked token
+  /me:
+    get:
+      summary: Current user
+      description: Returns the identity of the user the bearer token belongs to.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: Missing or invalid token
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+
+  schemas:
+    CreateUserRequest:
+      type: object
+      required: [username, displayName, password]
+      properties:
+        username:
+          type: string
+          pattern: '^[a-zA-Z0-9_]{3,32}$'
+          description: Immutable once set. Case-insensitive uniqueness.
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 50
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          writeOnly: true
+
+    UserResponse:
+      type: object
+      required: [id, username, displayName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        displayName:
+          type: string
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+          writeOnly: true
+
+    TokenResponse:
+      type: object
+      required: [value, expiresAt]
+      properties:
+        value:
+          type: string
+          description: Bearer token — send as `Authorization: Bearer <value>`.
+        expiresAt:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      description: >
+        Shape currently differs by backend: Vapor/Swift returns
+        {"error": true, "reason": "..."}; Ktor/Kotlin returns {"error": "..."}
+        (string) for handled cases, or an empty body for plain 401/429s. Treat
+        the HTTP status code as authoritative, not this body shape, until the
+        two are unified.
+      properties:
+        error:
+          description: Boolean (Swift) or message string (Kotlin)
+        reason:
+          type: string
+          description: Swift only
+
+security:
+  - bearerAuth: []
